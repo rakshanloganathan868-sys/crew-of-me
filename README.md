@@ -1,4 +1,4 @@
-# Echo Heist
+# Crew of Me
 
 A 20-second time-loop heist game for the browser. No build step and no dependencies:
 everything in `www/` is the website. Upload that folder to any static host.

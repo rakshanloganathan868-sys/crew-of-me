@@ -9,7 +9,7 @@
   const TRIM = 0.6;                  // outer wall left off each edge so the rooms are bigger
 
   /* ---------- saved progress ---------- */
-  const SAVE_KEY = 'echo-heist-v1';
+  const SAVE_KEY = 'echo-heist-v1';  // the game's first name; changing it would wipe saved progress
   const save = { done: {}, sfx: true, music: true };
   try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); } catch { /* start fresh */ }
   const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
