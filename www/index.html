@@ -16,6 +16,8 @@
 
   <section id="title" class="screen">
     <canvas id="poster" aria-hidden="true"></canvas>
+    <button class="btn corner left" data-info="credits">Credits</button>
+    <button class="btn icon corner right" data-info="rules" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 9.2a4.4 4.4 0 1 1 6.6 3.8c-1.5.9-2.2 1.6-2.2 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="20" r="1.9"/></svg></button>
     <div class="titlebox">
       <h1>Crew of&nbsp;Me</h1>
       <p>You have seconds to rob the vault. Your crew is every run you already made.</p>
@@ -31,7 +33,7 @@
   </section>
 
   <section id="levels" class="screen">
-    <header><button id="toTitle" class="btn">Back</button><h2>Heists</h2><span id="total"></span></header>
+    <header><button id="toTitle" class="btn">Back</button><h2>Heists</h2><span id="total"></span><button class="btn icon" data-info="rules" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 9.2a4.4 4.4 0 1 1 6.6 3.8c-1.5.9-2.2 1.6-2.2 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="20" r="1.9"/></svg></button></header>
     <div id="levelScroll">
       <div id="hats" role="group" aria-label="Hats"></div>
       <div id="levelList"></div>
@@ -42,6 +44,7 @@
     <div class="hud">
       <div class="bar">
         <button id="pause" class="btn icon" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+        <button class="btn icon" data-info="rules" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 9.2a4.4 4.4 0 1 1 6.6 3.8c-1.5.9-2.2 1.6-2.2 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="20" r="1.9"/></svg></button>
         <h2 id="levelName"></h2>
         <output id="clock" aria-label="Seconds left"></output>
       </div>
@@ -56,6 +59,32 @@
       <p class="keys">Move with arrow keys or WASD. Space stops the run, Z undoes an echo, R retries.</p>
     </div>
   </section>
+
+  <div id="info" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
+      <header><h2 id="infoTitle"></h2><button id="infoClose" class="btn gold">Close</button></header>
+      <div id="rules" tabindex="0">
+        <p class="lead">Grab the gold and reach the exit before the clock runs out. You can't do it alone, so your past runs help you.</p>
+        <h3>How a heist works</h3>
+        <ol>
+          <li>Drag anywhere to move, or use the arrow keys or WASD. The clock starts when you do.</li>
+          <li>Tap <b>Stop here</b> (or Space) when you are standing where you want help. Running out of time does the same.</li>
+          <li>The run rewinds. That run is now an <b>echo</b>: it repeats every move you made, then stays where it stopped.</li>
+          <li>Go again with your echoes beside you. Each heist allows only a few, and <b>Undo echo</b> (or Z) removes the last one.</li>
+        </ol>
+        <h3>What everything does</h3>
+        <ul id="things"></ul>
+        <h3>The three marks</h3>
+        <p>Every heist has three: escape with the gold, take the diamond too, and use no more echoes than the heist's target. You can earn them in separate tries. Marks unlock hats.</p>
+      </div>
+      <div id="credits">
+        <canvas id="creditArt" aria-hidden="true"></canvas>
+        <p class="lead">Crew of Me</p>
+        <p class="by">By Rakshan Loganathan</p>
+        <p class="fine">Lettering: Shrikhand by Jonny Pinhorn and Albert Sans by the Albert Sans Project Authors, both under the SIL Open Font License.</p>
+      </div>
+    </div>
+  </div>
 
   <div id="sheet" hidden>
     <div class="card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">

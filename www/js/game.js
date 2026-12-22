@@ -192,6 +192,49 @@
     if (level.hints[hintAt]?.until === event) { hintAt++; hint(); }
   }
 
+  /* ---------- rules and credits ---------- */
+  // Every picture is the real in-game artwork, drawn on a floor tile that is 1.3 tiles wide.
+  const at = { c: 0, r: 0, x: 0.5, y: 0.5 };
+  const THINGS = [
+    ['Plate', 'Its door is open only while someone stands on it. If two plates match, both must be held.', c => art.plate(c, { ...at, id: 'a' }, false)],
+    ['Door', 'Match its colour and shape to a plate or a lever.', c => art.door(c, { ...at, id: 'b' }, 0)],
+    ['Lever', 'Touch it once and its door stays open for the rest of the run.', c => art.lever(c, { ...at, id: 'x' }, false)],
+    ['Guard', 'Stay out of the torch beam. A guard who catches an echo is busy until the run ends, so getting caught on purpose can help.', c => art.guard(c, 0.5, 0.72, { ang: 0.6 })],
+    ['Spikes', 'They rattle just before they shoot up. Cross while they are down.', c => art.spikes(c, at, true, false, 0)],
+    ['Orange laser', 'Blinks on and off. Cross while it is off.', c => art.laser(c, { c0: 0, c1: 0, r0: 0, r1: 0, flat: true, off: null }, true, 0)],
+    ['Coloured laser', 'Stays on until its matching plate is held.', c => art.laser(c, { c0: 0, c1: 0, r0: 0, r1: 0, flat: true, off: 'a' }, true, 0)],
+    ['Cracked floor', 'Holds one crossing, then breaks. An echo that uses it breaks it too.', c => art.crack(c, at, 0)],
+    ['Gold', 'You need it before the exit will count.', c => art.loot(c, at, 0)],
+    ['Diamond', 'Optional, and worth a mark.', c => art.gem(c, 0.5, 0.5, 1.4)]
+  ];
+  let infoFrom = null, infoResume = null;
+  function openInfo(kind, from) {
+    infoFrom = from;
+    if (['ready', 'run'].includes(mode)) { infoResume = mode; mode = 'paused'; stick = null; keys.clear(); }
+    $('infoTitle').textContent = kind === 'rules' ? 'How to play' : 'Credits';
+    $('rules').hidden = kind !== 'rules'; $('credits').hidden = kind !== 'credits';
+    if (kind === 'rules') {
+      $('things').replaceChildren(...THINGS.map(([name, text, draw]) => {
+        const li2 = document.createElement('li'), c = document.createElement('canvas'), d = document.createElement('div'), b = document.createElement('b');
+        c.width = c.height = 192; const x = c.getContext('2d');
+        x.fillStyle = art.C.tileB; x.fillRect(0, 0, 192, 192); x.scale(192 / 1.3, 192 / 1.3); x.translate(0.15, 0.15); draw(x);
+        b.textContent = name; d.append(b, text); li2.append(c, d); return li2;
+      }));
+      $('rules').scrollTop = 0;
+    } else {
+      const c = $('creditArt'); c.width = 660; c.height = 450; const x = c.getContext('2d'); x.scale(400, 400);
+      art.thief(x, 0.4, 0.78, { echo: true, scale: 0.8, look: [1, 0.2], hat: save.hat }); art.thief(x, 1.25, 0.78, { echo: true, scale: 0.8, look: [-1, 0.2], hat: save.hat });
+      art.thief(x, 0.825, 0.8, { look: [0, 0.3], loot: true, scale: 0.9, hat: save.hat });
+    }
+    $('info').hidden = false; $('infoClose').focus({ preventScroll: true });
+  }
+  function closeInfo() {
+    if ($('info').hidden) return;
+    $('info').hidden = true;
+    if (infoResume) { mode = infoResume; infoResume = null; }
+    if (app.dataset.screen !== 'game') infoFrom?.focus({ preventScroll: true });
+  }
+
   function listLevels() {
     const total = totalMarks();
     listHats(total);
@@ -411,6 +454,11 @@
   addEventListener('contextmenu', e => { if (e.target.closest('#game')) e.preventDefault(); });
 
   addEventListener('keydown', e => {
+    if (!$('info').hidden) {
+      if (e.code === 'Escape') closeInfo();
+      if (e.code === 'Tab') { e.preventDefault(); (document.activeElement === $('infoClose') && !$('rules').hidden ? $('rules') : $('infoClose')).focus(); }
+      return;
+    }
     if (app.dataset.screen !== 'game' || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!$('sheet').hidden) {
       if (e.code === 'Escape' && mode === 'paused') { closeSheet(); mode = resumeMode; }
@@ -425,7 +473,7 @@
   });
   addEventListener('keyup', e => {
     keys.delete(e.code);
-    if (e.code === 'Space' && app.dataset.screen === 'game' && $('sheet').hidden) e.preventDefault();
+    if (e.code === 'Space' && app.dataset.screen === 'game' && $('sheet').hidden && $('info').hidden) e.preventDefault();
   });
   addEventListener('blur', () => { keys.clear(); stick = null; });
   document.addEventListener('visibilitychange', () => {
@@ -441,6 +489,9 @@
   tap('pause', pause);
   tap('stop', stopRun);
   tap('undo', undoEcho);
+  tap('infoClose', closeInfo);
+  $('info').addEventListener('click', e => { if (e.target === $('info')) closeInfo(); });
+  document.querySelectorAll('[data-info]').forEach(b => { b.onclick = () => { audio.play('tap'); b.blur(); openInfo(b.dataset.info, b); }; });
   document.querySelectorAll('[data-toggle]').forEach(b => { b.onclick = () => toggle(b.dataset.toggle); });
 
   /* ---------- frame loop ---------- */
