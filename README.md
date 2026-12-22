@@ -6,17 +6,26 @@ You have seconds to rob the vault. Every run you make replays beside you as an e
 holds doors, pulls levers and distracts guards, so your crew is every run you already made.
 Twenty heists, from easy to expert, with spikes, lasers, guards and collapsing floors.
 
-![Title screen](docs/title.jpg)
+## ▶ [Play it now: crew-of-me.netlify.app](https://crew-of-me.netlify.app)
+
+Free, in your browser, on a phone or a computer. Nothing to install.
+
+[![Title screen: click to play](docs/title.jpg)](https://crew-of-me.netlify.app)
 ![Three heists](docs/levels.jpg)
 
-## Play it on your computer
+## How to play
 
-You need [Node.js](https://nodejs.org).
+1. Drag to move, or use the arrow keys or WASD. The clock starts when you do.
+2. Press **Stop here** where you want help. That run becomes an echo and repeats every move you made.
+3. Go again with your echoes beside you, grab the gold and reach the exit before time runs out.
 
-    npm install
-    npm start
+The **?** button in the game explains every trap.
 
-Then open http://localhost:8123.
+---
+
+# For developers
+
+Everything below is about changing the code. You don't need any of it to play.
 
 ## What is where
 
@@ -34,21 +43,19 @@ Then open http://localhost:8123.
 | `tests/` | Checks that every heist is fair, and a robot that plays the game |
 | `tools/icon.js` | Redraws the app icon |
 
-## Checks
+## Run and test a copy
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
+
+    npm install
+    npm start                      # serves your own copy on this computer only
 
     npm test                       # every heist can be won in time, and not with fewer echoes
     npx playwright install chromium
-    npm start                      # leave running, then in a second window:
+    # leave npm start running, then in a second window:
     npm run test:browser           # plays all twenty heists in a real browser (several minutes)
 
     npm run test:players           # the live player counter, with real browsers
-
-## Live player count
-
-Each open game sends a random id once a minute to a Netlify function, which counts the ids it
-heard from in this minute and the last. It stores no names or addresses, and the id changes
-each time the game is opened. The counter works only when Netlify deploys this repository;
-dropping the `www` folder alone uploads the game without it, and the counter stays hidden.
 
 ## Add a heist
 
@@ -57,6 +64,12 @@ dropping the `www` folder alone uploads the game without it, and the counter sta
 3. Run `npm test`. It checks the clock against the difficulty and proves the echo target.
 
 Never change a level's `id`: players' saved progress is stored under it.
+
+## Live player count
+
+The code includes an optional "playing now" counter, which is off on the current site. It needs
+Netlify to deploy this repository, because `netlify/functions/players.mjs` runs on the server.
+Without that, the counter stays hidden. It stores no names or addresses.
 
 ## Lettering
 
