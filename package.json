@@ -1,0 +1,17 @@
+{
+  "name": "crew-of-me",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A time-loop heist game for the browser, where your crew is every run you already made.",
+  "author": "Rakshan Loganathan",
+  "scripts": {
+    "start": "http-server www -p 8123 -c-1",
+    "test": "node tests/verify.js",
+    "test:browser": "node tests/browser.js http://localhost:8123/",
+    "icon": "node tools/icon.js"
+  },
+  "devDependencies": {
+    "http-server": "14.1.1",
+    "playwright": "1.63.0"
+  }
+}
