@@ -29,6 +29,8 @@ Then open http://localhost:8123.
 | `www/js/audio.js` | Sound effects and music, made in code |
 | `www/js/game.js` | Screens, controls, saving, rules and credits |
 | `www/css/`, `www/fonts/` | Styles and lettering |
+| `www/js/players.js` | Shows how many people are playing now |
+| `netlify/functions/players.mjs` | Counts them, on Netlify |
 | `tests/` | Checks that every heist is fair, and a robot that plays the game |
 | `tools/icon.js` | Redraws the app icon |
 
@@ -38,6 +40,15 @@ Then open http://localhost:8123.
     npx playwright install chromium
     npm start                      # leave running, then in a second window:
     npm run test:browser           # plays all twenty heists in a real browser (several minutes)
+
+    npm run test:players           # the live player counter, with real browsers
+
+## Live player count
+
+Each open game sends a random id once a minute to a Netlify function, which counts the ids it
+heard from in this minute and the last. It stores no names or addresses, and the id changes
+each time the game is opened. The counter works only when Netlify deploys this repository;
+dropping the `www` folder alone uploads the game without it, and the counter stays hidden.
 
 ## Add a heist
 

@@ -8,7 +8,14 @@
     "start": "http-server www -p 8123 -c-1",
     "test": "node tests/verify.js",
     "test:browser": "node tests/browser.js http://localhost:8123/",
-    "icon": "node tools/icon.js"
+    "icon": "node tools/icon.js",
+    "test:players": "node tests/players.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.15"
+  },
+  "engines": {
+    "node": ">=22.12"
   },
   "devDependencies": {
     "http-server": "14.1.1",

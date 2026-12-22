@@ -12,6 +12,7 @@ const wanted = only ? only.split(',').map(n => n - 1) : LEVELS.map((_, i) => i);
   const page = await browser.newPage({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  await page.route('**/api/players', r => r.fulfill({ json: { players: 1 } }));   // the counter has its own test
   await page.goto(url);
   for (const i of wanted) {
     await page.evaluate(n => EH.start(n), i);

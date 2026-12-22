@@ -35,6 +35,11 @@ h1, h2 { font-family: Shrikhand, Georgia, serif; font-weight: 400; line-height: 
 .corner.left { left: calc(16px + var(--l)); font-size: 16px; padding: 0 16px; }
 .corner.right { right: calc(16px + var(--r)); background: var(--gold); }
 
+#players { position: absolute; z-index: 1; top: calc(14px + var(--t)); left: 50%; transform: translateX(-50%); min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 24px; background: var(--plum); color: var(--white); font-weight: 700; font-size: 15px; white-space: nowrap; }
+#players[hidden] { display: none; }
+#players i { width: 10px; height: 10px; border-radius: 50%; background: #5fe3a1; animation: live 1.8s ease-in-out infinite; }
+@keyframes live { 50% { opacity: .35; } }
+
 #levels { flex-direction: column; gap: 16px; background: var(--red); }
 #levels header { display: flex; align-items: center; gap: 16px; width: 100%; max-width: 900px; margin: 0 auto; color: var(--white); }
 #levels header h2 { font-size: 36px; flex: 1; }
@@ -108,12 +113,14 @@ h1, h2 { font-family: Shrikhand, Georgia, serif; font-weight: 400; line-height: 
 #credits .fine { font-size: 14px; margin: 22px auto 0; max-width: 30em; }
 
 @media (max-aspect-ratio: 11/10) { .titlebox h1 { margin-top: 56px; } }
-@media (max-aspect-ratio: 11/10) and (max-height: 620px) { .titlebox h1 { font-size: 48px; margin-top: 46px; } .corner { top: calc(8px + var(--t)); } }
+@media (max-width: 380px) { #players { left: auto; right: 74px; transform: none; } }
+@media (max-aspect-ratio: 11/10) and (max-height: 620px) { .titlebox h1 { font-size: 48px; margin-top: 46px; } .corner, #players { top: calc(8px + var(--t)); } #players { min-height: 40px; margin-top: 4px; font-size: 14px; padding: 0 11px; gap: 6px; } }
 @media (max-height: 620px) and (max-width: 640px) { #hint { font-size: 14px; } #crew { height: 34px; } #crew canvas { width: 28px; height: 34px; } }
 
 /* Wide screens: controls beside the board instead of above and below it. */
 @media (min-aspect-ratio: 11/10) {
   #title { justify-content: flex-start; }
+  #players { left: calc(124px + var(--l)); transform: none; }
   .titlebox { width: 46%; max-width: 560px; margin-left: 4vw; align-items: flex-start; justify-content: center; text-align: left; gap: 20px; }
   .titlebox h1 { font-size: clamp(56px, min(10vw, 22vh), 148px); margin: 0; }
   .titlebox p { font-size: clamp(16px, 1.7vw, 21px); }
@@ -132,5 +139,5 @@ h1, h2 { font-family: Shrikhand, Georgia, serif; font-weight: 400; line-height: 
   .keys { display: block; color: var(--white); font-size: 15px; font-weight: 600; margin-top: 6px; }
   #sheet, #info { place-items: center; }
 }
-@media (min-aspect-ratio: 11/10) and (max-height: 520px) { .corner.left { left: auto; top: auto; right: calc(16px + var(--r)); bottom: calc(18px + var(--b)); } .keys { display: none; } .hud { padding-top: 0; } #hint { font-size: 15px; } .titlebox { gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { .card { animation: none; } #toast { transition: none; } }
+@media (min-aspect-ratio: 11/10) and (max-height: 520px) { #players { left: auto; top: auto; right: calc(16px + var(--r)); bottom: calc(76px + var(--b)); min-height: 38px; font-size: 14px; } .corner.left { left: auto; top: auto; right: calc(16px + var(--r)); bottom: calc(18px + var(--b)); } .keys { display: none; } .hud { padding-top: 0; } #hint { font-size: 15px; } .titlebox { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { .card, #players i { animation: none; } #toast { transition: none; } }
