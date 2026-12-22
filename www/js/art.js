@@ -201,8 +201,8 @@
   /** Title poster: a vault door, one thief, and the crew he used to be. */
   function poster(c, w, h, t) {
     c.clearRect(0, 0, w, h);
-    const wide = w > h * 1.05, cx = wide ? w * 0.7 : w / 2, cy = wide ? h * 0.5 : h * 0.6;
-    const R = wide ? Math.min(h * 0.44, w * 0.29) : Math.min(w * 0.46, h * 0.29);
+    const wide = w > h * 1.05, cx = wide ? w * 0.7 : w / 2, cy = wide ? h * 0.5 : h * (h < 620 ? 0.54 : 0.6);
+    const R = wide ? Math.min(h * 0.44, w * 0.29) : Math.min(w * 0.46, h * (h < 620 ? 0.21 : 0.29));
     const ring = (r, col) => { c.fillStyle = col; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); };
     c.fillStyle = '#c93420';
     for (let i = 0; i < 12; i++) {
