@@ -3,7 +3,6 @@
  * Positions are in tiles; tile (c,r) has its centre at (c+0.5, r+0.5). */
 (function (root) {
   const TICK = 60;
-  const RUN_TICKS = 20 * TICK;
   const SPEED = 3.7 / TICK;
   const RADIUS = 0.29;
   const GUARD_SPEED = 1.5 / TICK;
@@ -13,6 +12,12 @@
   const FOV = 0.46;              // half angle, radians
   const SPOT_TICKS = 7;          // time in view before a guard reacts
   const BUMP = 0.6;
+  const CYCLE = 144;              // timed traps repeat every 2.4 s
+  const SPIKES_UP = 54;          // ...and spikes are up for the first 0.9 s of it
+  const LASER_ON = 66;
+  const WARN = 24;               // spikes rattle this long before they rise
+  const CRACK_TICKS = 24;        // a cracked tile gives way this long after the first step
+  const BEAM = 0.24;             // half width of a laser's deadly line
   const FACE = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 
   const angleDiff = (a, b) => {
@@ -24,7 +29,7 @@
 
   function parse(level) {
     const g = {
-      w: level.map[0].length, h: level.map.length, wall: [], doors: [], plates: [], levers: [],
+      w: level.map[0].length, h: level.map.length, wall: [], doors: [], plates: [], levers: [], spikes: [], cracks: [], lasers: [],
       start: null, exit: null, loot: null, gem: null
     };
     level.map.forEach((row, r) => {
@@ -34,6 +39,8 @@
         const at = { c, r, x: c + 0.5, y: r + 0.5 };
         if ('ABCXY'.includes(ch)) g.doors.push({ ...at, id: ch.toLowerCase() });
         else if ('abc'.includes(ch)) g.plates.push({ ...at, id: ch });
+        else if ('123'.includes(ch)) g.spikes.push({ ...at, phase: +ch - 1 });
+        else if (ch === '~') g.cracks.push(at);
         else if ('xy'.includes(ch)) g.levers.push({ ...at, id: ch });
         else if (ch === 'S') g.start = at;
         else if (ch === 'E') g.exit = at;
@@ -41,8 +48,15 @@
         else if (ch === '*') g.gem = at;
       });
     });
+    for (const l of level.lasers || []) {
+      const [c0, r0] = l.from, [c1, r1] = l.to;
+      g.lasers.push({ c0, r0, c1, r1, flat: r0 === r1, off: l.off || null, phase: l.phase || 0 });
+    }
     return g;
   }
+
+  /** Ticks into the repeating cycle for a timed trap. */
+  const beatOf = (phase, tick) => (tick + CYCLE - phase * CYCLE / 3) % CYCLE;
 
   class Sim {
     /** @param echoes array of recorded paths: flat [x0,y0,x1,y1,...] */
@@ -51,6 +65,8 @@
       this.grid = parse(level);
       const s = this.grid.start;
       this.tick = 0;
+      this.limit = level.time * TICK;
+      this.cracked = this.grid.cracks.map(() => 0);   // 0 whole, 1.. crumbling, > CRACK_TICKS a hole
       this.echoes = echoes.map(path => ({ path, x: s.x, y: s.y, dx: 0, dy: 1, moving: false, caught: false }));
       this.player = withPlayer
         ? { path: [], x: s.x, y: s.y, dx: 0, dy: 1, moving: false, caught: false, loot: false, gem: false }
@@ -66,7 +82,8 @@
         return { pts, loop: !!d.loop, range: d.range, x: pts[0].x, y: pts[0].y, ang,
           next: pts.length > 1 ? 1 : 0, dir: 1, pause: 0, seen: new Map(), busy: null, moving: false };
       });
-      this.result = null;       // 'won' | 'caught' | 'time'
+      this.result = null;       // 'won' | 'caught' | 'trapped' | 'time'
+      this.trap = null;         // 'spikes' | 'laser' | 'fall'
       this.events = [];
       this.updateDoors(true);
     }
@@ -99,8 +116,9 @@
       if (this.player) this.movePlayer(ix, iy);
       this.updateDoors(false);
       this.guards.forEach(g => this.stepGuard(g));
+      this.stepTraps();
       if (this.player && !this.result) this.checkGoals();
-      if (!this.result && this.tick >= RUN_TICKS) this.result = 'time';
+      if (!this.result && this.tick >= this.limit) this.result = 'time';
     }
 
     movePlayer(ix, iy) {
@@ -140,7 +158,7 @@
     }
 
     updateDoors(silent) {
-      const g = this.grid, on = o => this.agents.some(a => Math.floor(a.x) === o.c && Math.floor(a.y) === o.r);
+      const g = this.grid, on = o => this.agents.some(a => !a.fell && Math.floor(a.x) === o.c && Math.floor(a.y) === o.r);
       g.plates.forEach((p, i) => {
         const h = on(p);
         if (h !== this.held[i] && !silent) this.events.push(h ? 'plate' : 'unplate');
@@ -156,6 +174,47 @@
           : g.plates.every((p, i) => p.id !== d.id || this.held[i]);
         if (now !== was && !silent) this.events.push(now ? 'open' : 'close');
         this.open[d.id] = now;
+      }
+    }
+
+    spikeUp(s, tick = this.tick) { return beatOf(s.phase, tick) < SPIKES_UP; }
+    spikeWarn(s) { return beatOf(s.phase, this.tick) >= CYCLE - WARN; }
+    laserOn(l, tick = this.tick) {
+      if (l.off) return !this.grid.plates.every((p, i) => p.id !== l.off || this.held[i]);
+      return beatOf(l.phase, tick) < LASER_ON;
+    }
+    inBeam(l, x, y) {
+      return l.flat ? Math.abs(y - l.r0 - 0.5) < BEAM && x >= l.c0 && x <= l.c1 + 1
+        : Math.abs(x - l.c0 - 0.5) < BEAM && y >= l.r0 && y <= l.r1 + 1;
+    }
+    isHole(i) { return this.cracked[i] > CRACK_TICKS; }
+
+    /** Is a tile deadly at some later tick? Lets the test robots wait like a person would. */
+    deadlyAt(c, r, tick) {
+      const g = this.grid;
+      return g.spikes.some(s => s.c === c && s.r === r && this.spikeUp(s, tick))
+        || g.lasers.some(l => this.inBeam(l, c + 0.5, r + 0.5) && this.laserOn(l, tick))
+        || g.cracks.some((k, i) => k.c === c && k.r === r && this.isHole(i));
+    }
+
+    stepTraps() {
+      const g = this.grid, inTile = (a, o) => Math.floor(a.x) === o.c && Math.floor(a.y) === o.r;
+      g.cracks.forEach((k, i) => {
+        if (this.cracked[i]) {
+          if (++this.cracked[i] === CRACK_TICKS + 1) this.events.push('collapse');
+        } else if (this.agents.some(a => !a.fell && inTile(a, k))) { this.cracked[i] = 1; this.events.push('crack'); }
+      });
+      for (const a of this.agents) {
+        if (a.fell) continue;
+        let trap = null;
+        if (g.cracks.some((k, i) => this.isHole(i) && inTile(a, k))) trap = 'fall';
+        else if (a.caught) continue;
+        else if (g.spikes.some(s => inTile(a, s) && this.spikeUp(s))) trap = 'spikes';
+        else if (g.lasers.some(l => this.inBeam(l, a.x, a.y) && this.laserOn(l))) trap = 'laser';
+        if (!trap) continue;
+        if (a === this.player) {
+          if (!this.result) { this.result = 'trapped'; this.trap = trap; this.events.push(trap); }
+        } else if (trap === 'fall') { a.fell = a.caught = true; a.moving = false; this.events.push('fall'); }
       }
     }
 
@@ -236,6 +295,6 @@
   }
 
   root.EH = root.EH || {};
-  Object.assign(root.EH, { Sim, parse, RUN_TICKS, TICK, SPEED, RADIUS, FOV });
+  Object.assign(root.EH, { Sim, parse, CRACK_TICKS, TICK, SPEED, RADIUS, FOV });
   if (typeof module !== 'undefined') module.exports = root.EH;
 })(typeof window !== 'undefined' ? window : globalThis);

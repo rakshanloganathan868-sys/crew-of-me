@@ -90,6 +90,48 @@
     }
   }
 
+  function spikes(c, s, up, warn, t) {
+    c.fillStyle = '#c9a27c'; rr(c, s.c + 0.07, s.r + 0.07, 0.86, 0.86, 0.1); c.fill();
+    const jig = warn ? Math.sin(t * 60) * 0.025 : 0;
+    for (const dy of [0.27, 0.55, 0.83]) for (const dx of [0.24, 0.5, 0.76]) {
+      const x = s.c + dx + jig, y = s.r + dy, h = up ? 0.3 : warn ? 0.09 : 0;
+      c.fillStyle = C.plum; oval(c, x, y, 0.085, 0.05); c.fill();
+      if (!h) continue;
+      c.fillStyle = '#eef1f6'; c.beginPath(); c.moveTo(x - 0.075, y); c.lineTo(x, y - h); c.lineTo(x, y + 0.02); c.fill();
+      c.fillStyle = '#8f97ab'; c.beginPath(); c.moveTo(x + 0.075, y); c.lineTo(x, y - h); c.lineTo(x, y + 0.02); c.fill();
+    }
+  }
+
+  /** stage: 0 whole, 0..1 crumbling, 1 a hole */
+  function crack(c, k, stage) {
+    if (stage >= 1) {
+      c.fillStyle = '#1b0819'; rr(c, k.c + 0.04, k.r + 0.04, 0.92, 0.92, 0.16); c.fill();
+      c.fillStyle = C.plumTop; c.fillRect(k.c + 0.1, k.r + 0.06, 0.8, 0.12);
+      return;
+    }
+    const j = stage ? Math.sin(stage * 40) * 0.03 : 0;
+    c.fillStyle = '#dfae7f'; c.fillRect(k.c + 0.05 + j, k.r + 0.05, 0.9, 0.9);
+    c.strokeStyle = '#7c4632'; c.lineWidth = 0.05 + stage * 0.05; c.lineJoin = 'round';
+    for (const line of [[[0.1, 0.3], [0.4, 0.42], [0.5, 0.2], [0.85, 0.12]], [[0.4, 0.42], [0.45, 0.68], [0.2, 0.9]], [[0.45, 0.68], [0.7, 0.62], [0.92, 0.8]]]) {
+      c.beginPath(); line.forEach(([x, y]) => c.lineTo(k.c + x + j, k.r + y)); c.stroke();
+    }
+  }
+
+  function laser(c, l, on, t) {
+    const col = l.off ? KEY[l.off] : { main: '#ff9d00', dark: '#8a4b00', shape: 'cross' };
+    const x0 = l.flat ? l.c0 : l.c0 + 0.5, y0 = l.flat ? l.r0 + 0.5 : l.r0, x1 = l.flat ? l.c1 + 1 : x0, y1 = l.flat ? y0 : l.r1 + 1;
+    c.lineCap = 'butt';
+    const line = (w, s) => { c.strokeStyle = s; c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+    if (on) {
+      c.globalAlpha = 0.28; line(0.36 + Math.sin(t * 30) * 0.04, col.main); c.globalAlpha = 1;
+      line(0.15, col.main); line(0.05, C.white);
+    } else { c.setLineDash([0.08, 0.22]); c.globalAlpha = 0.55; line(0.04, col.main); c.globalAlpha = 1; c.setLineDash([]); }
+    for (const [x, y] of [[x0, y0], [x1, y1]]) {
+      c.fillStyle = col.dark; oval(c, x, y, 0.2, 0.2); c.fill();
+      symbol(c, col.shape, x, y, 0.095, on ? C.white : col.main);
+    }
+  }
+
   function loot(c, o, t) {
     const y = o.y + Math.sin(t * 3) * 0.03;
     c.fillStyle = 'rgba(51,18,47,.22)'; oval(c, o.x, o.y + 0.34, 0.38, 0.1); c.fill();
@@ -151,11 +193,36 @@
       for (const k of [-1, 1]) { oval(c, k * 0.095 + lx * 0.095, -0.28 + ly * 0.03, 0.027, 0.03); c.fill(); }
     }
     c.fillStyle = hat; c.fillRect(-0.3, -0.56, 0.6, back ? 0.32 : 0.215);
-    c.fillStyle = e ? C.echoLight : C.red; c.fillRect(-0.3, back ? -0.27 : -0.385, 0.6, 0.055);
+    if (!o.hat || o.hat === 'beanie') { c.fillStyle = e ? C.echoLight : C.red; c.fillRect(-0.3, back ? -0.27 : -0.385, 0.6, 0.055); }
     c.restore();
-    c.fillStyle = e ? C.echoLight : C.red; oval(c, 0, -0.51, 0.06, 0.05); c.fill();
+    (HATS[o.hat] || HATS.beanie)(c, (col, echo) => { c.fillStyle = e ? echo : col; });
     c.restore();
   }
+
+  // Each hat gets the thief's context and ink(colour, colour when worn by an echo).
+  const HATS = {
+    beanie(c, ink) { ink(C.red, C.echoLight); oval(c, 0, -0.51, 0.06, 0.05); c.fill(); },
+    party(c, ink) {
+      ink('#e2437f', C.echo); c.beginPath(); c.moveTo(-0.16, -0.43); c.quadraticCurveTo(0, -0.38, 0.16, -0.43); c.lineTo(0, -0.86); c.fill();
+      ink(C.gold, C.echoLight); oval(c, 0, -0.86, 0.06, 0.06); c.fill(); oval(c, -0.05, -0.52, 0.03, 0.03); c.fill(); oval(c, 0.05, -0.62, 0.03, 0.03); c.fill();
+    },
+    cowboy(c, ink) {
+      ink('#8c5c2b', C.echo); oval(c, 0, -0.42, 0.38, 0.085); c.fill(); rr(c, -0.17, -0.66, 0.34, 0.25, 0.1); c.fill();
+      ink('#5c3817', C.echoLight); c.fillRect(-0.17, -0.49, 0.34, 0.05);
+    },
+    chef(c, ink) {
+      ink(C.white, C.echoLight); c.fillRect(-0.17, -0.58, 0.34, 0.18); for (const x of [-0.13, 0.13, 0]) { oval(c, x, x ? -0.62 : -0.69, 0.13, 0.12); c.fill(); }
+      ink('#d9cdbb', C.echo); c.fillRect(-0.17, -0.44, 0.34, 0.035);
+    },
+    top(c, ink) {
+      ink('#241026', C.echoDark); oval(c, 0, -0.44, 0.32, 0.07); c.fill(); rr(c, -0.19, -0.86, 0.38, 0.43, 0.04); c.fill();
+      ink(C.red, C.echoLight); c.fillRect(-0.19, -0.55, 0.38, 0.07);
+    },
+    crown(c, ink) {
+      ink(C.gold, C.echoLight); c.beginPath(); [[-0.21, -0.42], [-0.25, -0.7], [-0.11, -0.56], [0, -0.77], [0.11, -0.56], [0.25, -0.7], [0.21, -0.42]].forEach(([x, y]) => c.lineTo(x, y)); c.fill();
+      ink('#e2437f', C.echo); for (const x of [-0.11, 0, 0.11]) { oval(c, x, -0.47, 0.032, 0.032); c.fill(); }
+    }
+  };
 
   function guard(c, x, y, o) {
     const lx = Math.cos(o.ang), ly = Math.sin(o.ang), f = Math.sin(o.step || 0) * 0.07;
@@ -198,8 +265,18 @@
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 0, 0.1); c.restore();
   }
 
+  /** A line of speech above someone's head, kept inside the board. */
+  function speech(c, x, y, text, alpha, w) {
+    c.save(); c.globalAlpha = alpha; c.scale(0.1, 0.1); c.font = '700 3.3px "Albert Sans", sans-serif';
+    const half = c.measureText(text).width / 20 + 0.16, cx = Math.max(0.65 + half, Math.min(w - 0.65 - half, x)), top = Math.max(0.7, y - 1.2);
+    c.scale(10, 10);
+    c.fillStyle = C.white; rr(c, cx - half, top, half * 2, 0.46, 0.18); c.fill();
+    c.beginPath(); c.moveTo(x - 0.08, top + 0.44); c.lineTo(x + 0.08, top + 0.44); c.lineTo(x, top + 0.58); c.fill();
+    c.scale(0.1, 0.1); c.fillStyle = C.plum; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, cx * 10, (top + 0.24) * 10); c.restore();
+  }
+
   /** Title poster: a vault door, one thief, and the crew he used to be. */
-  function poster(c, w, h, t) {
+  function poster(c, w, h, t, hat) {
     c.clearRect(0, 0, w, h);
     const wide = w > h * 1.05, cx = wide ? w * 0.7 : w / 2, cy = wide ? h * 0.5 : h * (h < 620 ? 0.565 : 0.6);
     const R = wide ? Math.min(h * 0.44, w * 0.29) : Math.min(w * 0.46, h * (h < 620 ? 0.17 : 0.29));
@@ -214,7 +291,7 @@
     for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; c.beginPath(); c.arc(cx + Math.cos(a) * R * 0.95, cy + Math.sin(a) * R * 0.95, R * 0.028, 0, 7); c.fill(); }
     c.fillStyle = C.plum; c.beginPath(); c.ellipse(cx, cy + R * 0.6, R * 0.8, R * 0.12, 0, 0, 7); c.fill();
     const S = R * 1.35, sway = Math.sin(t * 1.4) * 0.012;
-    const put = (dx, dy, k, o) => { c.save(); c.translate(cx + dx * R, cy + dy * R); c.scale(S * k, S * k); thief(c, 0, 0, o); c.restore(); };
+    const put = (dx, dy, k, o) => { c.save(); c.translate(cx + dx * R, cy + dy * R); c.scale(S * k, S * k); thief(c, 0, 0, { ...o, hat }); c.restore(); };
     put(-0.6, 0.36, 0.6, { echo: true, alpha: 0.75, look: [1, 0.2] });
     put(0.6, 0.36, 0.6, { echo: true, alpha: 0.75, look: [-1, 0.2] });
     put(-0.36 + sway, 0.4, 0.74, { echo: true, alpha: 0.9, look: [0.7, 0.2] });
@@ -222,5 +299,5 @@
     put(0, 0.46, 0.92, { look: [Math.sin(t * 0.8) * 0.8, 0.3], loot: true });
   }
 
-  EH.art = { C, KEY, room, plate, lever, door, loot, gem, thief, guard, beam, bubble, poster };
+  EH.art = { C, KEY, room, plate, lever, door, spikes, crack, laser, speech, loot, gem, thief, guard, beam, bubble, poster };
 })(window.EH = window.EH || {});

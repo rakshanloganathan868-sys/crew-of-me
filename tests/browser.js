@@ -15,7 +15,7 @@ const wanted = only ? only.split(',').map(n => n - 1) : LEVELS.map((_, i) => i);
   await page.goto(url);
   for (const i of wanted) {
     await page.evaluate(n => EH.start(n), i);
-    const g = parse(LEVELS[i]), runs = SOLUTIONS[i];
+    const g = parse(LEVELS[i]), runs = SOLUTIONS[LEVELS[i].id];
     for (let n = 0; n < runs.length; n++) {
       // Expand the script to tile-by-tile targets, then walk it with real key events.
       let at = [g.start.c, g.start.r]; const plan = [];
@@ -35,6 +35,11 @@ const wanted = only ? only.split(',').map(n => n - 1) : LEVELS.map((_, i) => i);
         (function go() {
           const s = EH.state();
           if (!['ready', 'run'].includes(s.mode)) { press([]); return done(s.mode); }
+          // Like the robots in verify.js: do not step onto a trap that is about to fire.
+          const next = plan[k], c = next && Math.floor(next[0]), r = next && Math.floor(next[1]);
+          if (next?.length && (c !== Math.floor(s.player.x) || r !== Math.floor(s.player.y))) {
+            for (let t = 0; t < 34; t += 2) if (s.sim.deadlyAt(c, r, s.tick + t)) { press([]); return requestAnimationFrame(go); }
+          }
           if (k >= plan.length) { press([]); return done('end'); }
           const t = plan[k];
           if (typeof t === 'number') { press([]); until ??= s.tick + t * 60; if (s.tick >= until) { k++; until = null; } }
@@ -55,10 +60,10 @@ const wanted = only ? only.split(',').map(n => n - 1) : LEVELS.map((_, i) => i);
         const marks = await page.locator('#sheetMarks .yes').count();
         console.log(`${marks === 3 ? 'ok  ' : 'FAIL'} ${i + 1}. ${LEVELS[i].name}: ${end}, ${marks} of 3 marks`);
         if (marks !== 3) process.exitCode = 1;
-        if (shots && i === 3) await page.screenshot({ path: `${shots}/won.png` });
+        if (shots && i === 2) await page.screenshot({ path: `${shots}/won.png` });
         if (end === 'won') await page.tap('#sheetButtons .gold');
       }
-      if (shots && i === 9 && n === 2) { await page.waitForTimeout(1200); await page.screenshot({ path: `${shots}/big.png` }); }
+      if (shots && [11, 13, 15, 16, 19].includes(i) && n === runs.length - 2) { await page.waitForTimeout(1200); await page.screenshot({ path: `${shots}/l${i + 1}.png` }); }
     }
   }
   // Touch: drag the stick right and check the thief moves; saved marks survive a reload.

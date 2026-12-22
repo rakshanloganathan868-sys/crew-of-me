@@ -1,6 +1,6 @@
 /* Screens, input, saving and the frame loop. All rules live in sim.js. */
 (function (EH) {
-  const { LEVELS, Sim, RUN_TICKS, TICK, art, audio } = EH;
+  const { LEVELS, Sim, CRACK_TICKS, TICK, art, audio } = EH;
   const $ = id => document.getElementById(id);
   const app = $('app'), board = $('board'), stage = $('stage');
   const bctx = board.getContext('2d');
@@ -10,27 +10,54 @@
 
   /* ---------- saved progress ---------- */
   const SAVE_KEY = 'echo-heist-v1';  // the game's first name; changing it would wipe saved progress
-  const save = { done: {}, sfx: true, music: true };
+  const save = { done: {}, sfx: true, music: true, hat: 'beanie' };
   try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); } catch { /* start fresh */ }
+  // The first version stored progress by position in its list of ten levels.
+  ['inside-job', 'chain-gang', 'the-long-way-round', 'fall-guy', 'hand-off', 'night-shift', 'red-handed', 'overtime', 'two-man-job', 'the-big-one']
+    .forEach((id, i) => { if (save.done[i]) { save.done[id] ??= save.done[i]; delete save.done[i]; } });
   const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
-  const marksOf = i => save.done[i] || { out: false, gem: false, crew: false };
-  const unlocked = i => i === 0 || !!save.done[i - 1];
+  const marksOf = i => save.done[LEVELS[i].id] || { out: false, gem: false, crew: false };
+  const isDone = i => !!save.done[LEVELS[i].id];
+  const unlocked = i => i === 0 || isDone(i) || isDone(i - 1);
   const count = m => m.out + m.gem + m.crew;
+  const totalMarks = () => LEVELS.reduce((n, _, i) => n + count(marksOf(i)), 0);
+  const firstOpen = () => LEVELS.findIndex((_, i) => !isDone(i));
+
+  const HATS = [['beanie', 'Beanie', 0], ['party', 'Party hat', 6], ['cowboy', 'Cowboy hat', 15], ['chef', 'Chef hat', 27], ['top', 'Top hat', 42], ['crown', 'Crown', 60]];
+
+  /* ---------- what echoes say ---------- */
+  const LINES = {
+    start: ['Not again.', 'Which one of us is real?', 'I did this already.', 'After you. I mean me.', 'Same plan?', 'I look good.'],
+    plate: ['Got the door!', 'I live here now.', 'Go, go, go!', 'Standing. My one talent.'],
+    lever: ['Done my bit!', 'Click!', 'You are welcome.'],
+    caught: ['Worth it!', 'Tell me I love me!', 'I want my lawyer. Me.', 'It was the other me!'],
+    fall: ['Aaaaah!', 'Not the floor!'],
+    end: ['I will wait here.', 'Any time now.', 'Tick tock.']
+  };
+  const FAILS = {
+    spikes: ['Spiked! Wait for them to drop.', 'Ouch. Watch the rhythm.', 'Those were the pointy bits.'],
+    laser: ['Zapped! Wait for the beam to blink off.', 'Crispy. Try that run again.'],
+    laserLinked: ['Zapped! Someone has to hold the matching plate.'],
+    fall: ['The floor gave way. It only holds one crossing.', 'Down you go. Cracked floor breaks after one trip.']
+  };
+  const pick = list => list[Math.floor(Math.random() * list.length)];
 
   /* ---------- state ---------- */
   let li = 0, level, sim, echoes = [];
   let mode = 'idle';                 // ready | run | rewind | caught | won | paused
   let resumeMode = 'ready', rewind = null, replay = null, replayPickup = null;
+  let trappedFor = 0;
   let roomLayer = null, tile = 0, doorAnim = {}, stepPhase = new Map(), hintAt = 0;
   let clock = 0, last = 0, acc = 0, shake = 0, wonPath = null;
   const keys = new Set();
   let stick = null;
+  let bits = [], talk = [], spoken = null;   // particles, speech bubbles, who has said what
 
   function show(screen) {
     app.dataset.screen = screen;
     if (screen !== 'game') { mode = 'idle'; closeSheet(); }
     if (screen === 'levels') listLevels();
-    if (screen === 'title') $('play').textContent = save.done[0] ? 'Continue' : 'Play';
+    if (screen === 'title') $('play').textContent = isDone(0) ? 'Continue' : 'Play';
     stick = null; keys.clear();
   }
 
@@ -44,6 +71,7 @@
   function newRun() {
     sim = new Sim(level, echoes);
     mode = 'ready'; acc = 0; stepPhase = new Map(); replay = null;
+    talk = []; spoken = new Map(); doorAnim = {};
     drawCrew(); hint();
   }
 
@@ -83,24 +111,34 @@
       mode = 'caught'; shake = calm.matches ? 0 : 0.3;
       sheet('Caught!', room ? 'Keep this run and the guard will be busy arresting your echo next time.' : 'You have no echoes left to keep, so take that run again.', [],
         room ? [['Keep as echo', keepRun, true], ['Try again', retryRun]] : [['Try again', retryRun, true]]);
+    } else if (sim.result === 'trapped') {
+      const p = sim.player;
+      shake = calm.matches ? 0 : 0.3;
+      burst(p.x, p.y, sim.trap === 'laser' ? ['#ff9d00', '#fffaf0'] : ['#33122f', '#fffaf0', '#d5263a'], 16);
+      const linked = sim.trap === 'laser' && sim.grid.lasers.some(l => l.off && sim.inBeam(l, p.x, p.y) && sim.laserOn(l));
+      toast(pick(FAILS[linked ? 'laserLinked' : sim.trap]));
+      mode = 'trapped'; trappedFor = 0;
     } else if (sim.result === 'won') won();
   }
 
   function won() {
     mode = 'won'; wonPath = sim.player.path;
     const now = { out: true, gem: sim.player.gem, crew: echoes.length <= level.par };
-    const old = marksOf(li);
-    save.done[li] = { out: true, gem: old.gem || now.gem, crew: old.crew || now.crew };
+    const old = marksOf(li), before = totalMarks();
+    save.done[level.id] = { out: true, gem: old.gem || now.gem, crew: old.crew || now.crew };
     store(); advanceHint('win');
     startReplay();
+    if (!calm.matches) for (let i = 0; i < 4; i++) burst(1.5 + Math.random() * 6, 1 + Math.random() * 3, ['#ffc233', '#0c9a99', '#e2437f', '#fffaf0', '#d5263a'], 22, 1.6);
+    const prize = HATS.find(h => h[2] > before && h[2] <= totalMarks());
+    if (prize) { save.hat = prize[0]; store(); audio.play('unlock'); }
     const end = li === LEVELS.length - 1;
     const secs = (sim.tick / TICK).toFixed(1);
     const all = LEVELS.every((_, i) => count(marksOf(i)) === 3);
     setTimeout(() => {
       if (mode !== 'won') return;
       sheet(end ? 'Retired rich' : 'Clean getaway',
-        end ? (all ? 'Every heist, every diamond, every perfect crew. Nothing left to steal.' : 'That was the last vault. Go back for the marks you missed.')
-          : `You escaped in ${secs} seconds with ${echoes.length} ${echoes.length === 1 ? 'echo' : 'echoes'}.`,
+        end ? (all ? 'Every heist, every diamond, every perfect crew. Enjoy the crown.' : 'That was the last vault. Go back for the marks you missed.') + (prize && !all ? ` You unlocked the ${prize[1].toLowerCase()}.` : '')
+          : `You escaped in ${secs} seconds with ${echoes.length} ${echoes.length === 1 ? 'echo' : 'echoes'}.` + (prize ? ` You unlocked the ${prize[1].toLowerCase()} and put it on.` : ''),
         [[now.out, 'Escaped with the gold'], [now.gem, 'Took the diamond too'], [now.crew, `Used ${level.par} ${level.par === 1 ? 'echo' : 'echoes'} or fewer`]],
         [end ? ['All heists', () => show('levels'), true] : ['Next heist', () => start(li + 1), true], ['Play again', () => start(li)]]);
     }, 700);
@@ -155,17 +193,63 @@
   }
 
   function listLevels() {
-    const total = LEVELS.reduce((n, _, i) => n + count(marksOf(i)), 0);
+    const total = totalMarks();
+    listHats(total);
     $('total').textContent = `${total} of ${LEVELS.length * 3} marks`;
-    $('levelList').replaceChildren(...LEVELS.map((l, i) => {
+    const cards = LEVELS.map((l, i) => {
       const li2 = document.createElement('li'), b = document.createElement('button'), m = marksOf(i), ok = unlocked(i);
       b.className = 'btn'; b.disabled = !ok;
-      b.innerHTML = `<b>${i + 1}</b><span>${l.name}<small>${ok ? `${l.par} ${l.par === 1 ? 'echo' : 'echoes'} for a perfect crew` : 'Finish the heist before it'}</small></span>` +
+      b.innerHTML = `<b>${i + 1}</b><span>${l.name}<small>${ok ? `${l.time} sec, ${l.par} ${l.par === 1 ? 'echo' : 'echoes'}` : 'Finish the heist before it'}</small></span>` +
         (ok ? `<svg class="marks" viewBox="0 0 66 20" role="img" aria-label="${count(m)} of 3 marks">${[m.out, m.gem, m.crew].map((y, k) =>
           `<circle cx="${11 + k * 22}" cy="10" r="8" fill="${y ? '#ffc233' : 'none'}" stroke="#33122f" stroke-width="2.5"/>`).join('')}</svg>` : '');
       b.onclick = () => { audio.play('tap'); start(i); };
       li2.append(b); return li2;
+    });
+    $('levelList').replaceChildren(...[['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert']].flatMap(([tier, label]) => {
+      const h = document.createElement('h3'), ol = document.createElement('ol');
+      h.textContent = label; ol.append(...cards.filter((_, i) => LEVELS[i].tier === tier));
+      return [h, ol];
     }));
+  }
+
+  function listHats(total) {
+    $('hats').replaceChildren(...HATS.map(([id, label, need]) => {
+      const b = document.createElement('button'), c = document.createElement('canvas'), ok = total >= need;
+      c.width = 156; c.height = 174;
+      const x = c.getContext('2d'); x.scale(140, 140);
+      art.thief(x, 78 / 140, 0.93, { hat: id, look: [0.3, 0.2], alpha: ok ? 1 : 0.35 });
+      b.className = 'btn'; b.disabled = !ok; b.setAttribute('aria-pressed', save.hat === id);
+      b.append(c, ok ? label : `${need} marks`);
+      b.onclick = () => { save.hat = id; store(); audio.play('plate'); listHats(total); };
+      return b;
+    }));
+  }
+
+  /* ---------- particles and speech ---------- */
+  function burst(x, y, colours, n, force = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 7, v = (1 + Math.random() * 3) * force;
+      bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2 * force, life: 0.6 + Math.random() * 0.7 * force, spin: Math.random() * 9, col: pick(colours) });
+    }
+  }
+  function say(who, kind) {
+    const said = spoken.get(who) || new Set();
+    if (said.has(kind) || talk.length > 1) return;
+    said.add(kind); spoken.set(who, said);
+    talk = talk.filter(t => t.who !== who);
+    talk.push({ who, text: pick(LINES[kind]), life: 1.7 });
+  }
+  /** Echoes comment on what they are doing. Only the newest one opens its mouth at the start. */
+  function chatter() {
+    const g = sim.grid, on = (a, o) => Math.floor(a.x) === o.c && Math.floor(a.y) === o.r;
+    sim.echoes.forEach((e, i) => {
+      if (e.fell) say(e, 'fall');
+      else if (e.caught) say(e, 'caught');
+      else if (sim.tick === 20 && i === sim.echoes.length - 1) say(e, 'start');
+      else if (g.levers.some(l => on(e, l))) say(e, 'lever');
+      else if (!e.moving && g.plates.some(p => on(e, p))) say(e, 'plate');
+      else if (sim.tick > e.path.length / 2 + 90) say(e, 'end');
+    });
   }
 
   function drawCrew() {
@@ -173,7 +257,7 @@
     for (let i = 0; i < level.slots; i++) {
       const c = document.createElement('canvas'); c.width = 36 * dpr; c.height = 44 * dpr;
       const x = c.getContext('2d'); x.scale(36 * dpr, 36 * dpr);
-      art.thief(x, 0.5, 0.78, { echo: true, alpha: i < echoes.length ? 1 : 0.28, scale: 1.15, look: [0.4, 0.2] });
+      art.thief(x, 0.5, 0.9, { echo: true, alpha: i < echoes.length ? 1 : 0.28, scale: 1.05, hat: save.hat, look: [0.4, 0.2] });
       out.push(c);
     }
     const s = document.createElement('span'); s.textContent = `${echoes.length} of ${level.slots} echoes`;
@@ -217,6 +301,8 @@
     c.setTransform(tile, 0, 0, tile, -TRIM * tile, -TRIM * tile);
     if (shake > 0) { shake -= dt; c.translate(Math.sin(clock * 70) * shake * 0.25, 0); }
 
+    g.cracks.forEach((k, i) => art.crack(c, k, s.isHole(i) ? 1 : s.cracked[i] / (CRACK_TICKS + 1)));
+    g.spikes.forEach(q => art.spikes(c, q, s.spikeUp(q), s.spikeWarn(q), clock));
     g.plates.forEach((p, i) => art.plate(c, p, s.held[i]));
     g.levers.forEach(l => art.lever(c, l, s.pulled[l.id]));
     const got = mode === 'won' ? replayPickup : s.player;
@@ -233,6 +319,8 @@
       art.door(c, d, doorAnim[i]);
     });
 
+    g.lasers.forEach(l => art.laser(c, l, s.laserOn(l), clock));
+
     const things = [];
     let back = 0;
     if (mode === 'rewind') { const e = Math.min(1, rewind.t / REWIND_MS); back = 1 - e * e * (3 - 2 * e); }
@@ -245,10 +333,11 @@
       }
       const n = Math.hypot(a.dx, a.dy) || 1;
       if (a.moving && mode !== 'paused') stepPhase.set(a, (stepPhase.get(a) || 0) + dt * 15);
+      if (a.fell || (mode === 'trapped' && live && sim.trap === 'fall')) return;
       things.push({ y, draw: () => {
         art.thief(c, x, y, { echo: !live, alpha: live ? 1 : 0.82, look: [a.dx / n, a.dy / n], step: a.moving ? stepPhase.get(a) : 0,
-          loot: live && got.loot, cuffed: a.caught });
-        if (a.caught) art.bubble(c, x, y, '!', art.C.red);
+          loot: live && got.loot, cuffed: a.caught, hat: save.hat });
+        if (a.caught && !talk.some(t => t.who === a)) art.bubble(c, x, y, '!', art.C.red);
       } });
     });
     if (mode === 'ready') {
@@ -260,6 +349,16 @@
       things.push({ y: q.y, draw: () => art.guard(c, q.x, q.y, { ang: q.ang, step: q.moving ? stepPhase.get(q) : 0, busy: !!q.busy }) });
     });
     things.sort((a, b) => a.y - b.y).forEach(t => t.draw());
+
+    bits = bits.filter(b => (b.life -= dt) > 0);
+    for (const b of bits) {
+      b.vy += dt * 7; b.x += b.vx * dt; b.y += b.vy * dt; b.spin += dt * 8;
+      c.save(); c.translate(b.x, b.y); c.rotate(b.spin); c.globalAlpha = Math.min(1, b.life * 3); c.fillStyle = b.col; c.fillRect(-0.09, -0.05, 0.18, 0.1); c.restore();
+    }
+    if (mode === 'run' || mode === 'ready') {
+      talk = talk.filter(t => (t.life -= dt) > 0);
+      talk.forEach(t => art.speech(c, t.who.x, t.who.y, t.text, Math.min(1, t.life * 4), g.w));
+    }
 
     if (mode === 'rewind') {
       c.fillStyle = 'rgba(12,154,153,.22)'; c.fillRect(0, 0, g.w, g.h);
@@ -275,9 +374,9 @@
 
   function drawClock() {
     const back = mode === 'rewind' ? Math.max(0, 1 - rewind.t / REWIND_MS) : 1;
-    const left = (RUN_TICKS - sim.tick * back) / TICK;
+    const left = (sim.limit - sim.tick * back) / TICK;
     $('clock').textContent = left.toFixed(1);
-    $('timeFill').style.transform = `scaleX(${left / 20})`;
+    $('timeFill').style.transform = `scaleX(${left / level.time})`;
     $('game').classList.toggle('late', left <= 5 && mode === 'run');
   }
 
@@ -336,7 +435,7 @@
   addEventListener('pointerup', () => audio.unlock(), true);
 
   const tap = (id, fn) => { $(id).onclick = () => { audio.play('tap'); fn(); $(id).blur(); }; };
-  tap('play', () => { const n = LEVELS.findIndex((_, i) => !save.done[i]); start(n < 0 ? 0 : n); });
+  tap('play', () => { const n = firstOpen(); start(n < 0 ? 0 : n); });
   tap('toLevels', () => show('levels'));
   tap('toTitle', () => show('title'));
   tap('pause', pause);
@@ -352,9 +451,13 @@
     for (const e of sim.events) {
       audio.play(e);
       advanceHint(e);
+      if (e === 'loot') burst(sim.player.x, sim.player.y, ['#ffc233', '#fffaf0', '#d18a10'], 14);
+      if (e === 'gem') burst(sim.player.x, sim.player.y, ['#e2437f', '#ff9dbf', '#fffaf0'], 12);
+      if (e === 'collapse') sim.grid.cracks.forEach((k, i) => { if (sim.cracked[i] === CRACK_TICKS + 1) burst(k.x, k.y, ['#dfae7f', '#7c4632'], 12, 0.7); });
     }
+    chatter();
     if (sim.player.moving && sim.tick % 17 === 0) audio.play('step');
-    const left = RUN_TICKS - sim.tick;
+    const left = sim.limit - sim.tick;
     if (left <= 5 * TICK && left > 0 && left % TICK === 0) audio.play('tick');
     if (sim.result) runEnded();
   }
@@ -372,7 +475,7 @@
     const dpr = Math.min(2, devicePixelRatio || 1), w = poster.clientWidth, h = poster.clientHeight;
     if (poster.width !== Math.round(w * dpr) || poster.height !== Math.round(h * dpr)) { poster.width = Math.round(w * dpr); poster.height = Math.round(h * dpr); }
     pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    art.poster(pctx, w, h, calm.matches ? 0 : clock);
+    art.poster(pctx, w, h, calm.matches ? 0 : clock, save.hat);
   }
 
   function frame(now) {
@@ -383,6 +486,8 @@
     if (mode === 'rewind') {
       rewind.t += dt * 1000;
       if (rewind.t >= REWIND_MS) { rewind.next(); newRun(); }
+    } else if (mode === 'trapped') {
+      trappedFor += dt; if (trappedFor > 0.7) retryRun();
     } else if (mode === 'run' || mode === 'ready' || mode === 'won') {
       acc += dt;
       while (acc >= 1 / TICK) {
@@ -399,5 +504,5 @@
   requestAnimationFrame(frame);
 
   EH.start = start;
-  EH.state = () => ({ level: li, mode, echoes: echoes.length, tick: sim?.tick, player: sim?.player && { x: sim.player.x, y: sim.player.y, loot: sim.player.loot, gem: sim.player.gem } });
+  EH.state = () => ({ sim, level: li, mode, echoes: echoes.length, tick: sim?.tick, player: sim?.player && { x: sim.player.x, y: sim.player.y, loot: sim.player.loot, gem: sim.player.gem } });
 })(window.EH);

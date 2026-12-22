@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Crew of Me</title>
-<meta name="claude:search" content="Crew of Me, a browser puzzle game. The player robs vaults in 20-second runs, and each past run replays as an echo that holds doors, pulls levers and distracts guards. Ten top-down levels in a red, plum and cream caper-poster style. A stealth, time-loop, cooperate-with-yourself game for phone or keyboard.">
-<meta name="description" content="Rob the vault with a crew made of your own past runs. A 20-second time-loop puzzle game.">
+<meta name="claude:search" content="Crew of Me, a browser puzzle game. The player robs vaults in short timed runs, and each past run replays as an echo that holds doors, pulls levers and distracts guards. Spikes, lasers and collapsing floors get in the way. Twenty top-down levels in a red, plum and cream caper-poster style. A stealth, time-loop, cooperate-with-yourself game for phone or keyboard.">
+<meta name="description" content="Rob the vault with a crew made of your own past runs. A time-loop puzzle game.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#df4128">
 <link rel="icon" href="icon.png">
@@ -18,7 +18,7 @@
     <canvas id="poster" aria-hidden="true"></canvas>
     <div class="titlebox">
       <h1>Crew of&nbsp;Me</h1>
-      <p>You have 20 seconds to rob the vault. Your crew is every run you already made.</p>
+      <p>You have seconds to rob the vault. Your crew is every run you already made.</p>
       <div class="row">
         <button id="play" class="btn gold big">Play</button>
         <button id="toLevels" class="btn">All heists</button>
@@ -32,7 +32,10 @@
 
   <section id="levels" class="screen">
     <header><button id="toTitle" class="btn">Back</button><h2>Heists</h2><span id="total"></span></header>
-    <ol id="levelList"></ol>
+    <div id="levelScroll">
+      <div id="hats" role="group" aria-label="Hats"></div>
+      <div id="levelList"></div>
+    </div>
   </section>
 
   <section id="game" class="screen">
@@ -40,7 +43,7 @@
       <div class="bar">
         <button id="pause" class="btn icon" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
         <h2 id="levelName"></h2>
-        <output id="clock" aria-label="Seconds left">20.0</output>
+        <output id="clock" aria-label="Seconds left"></output>
       </div>
       <div class="time"><i id="timeFill"></i></div>
       <div id="crew"></div>
